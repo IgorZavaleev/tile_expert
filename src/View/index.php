@@ -60,22 +60,12 @@
             color: #555;
             max-width: 700px;
         }
-        #status.error { color: #dc2626; }
 
         #gallery {
             margin-top: 24px;
             display: flex;
             flex-wrap: wrap;
             gap: 12px;
-        }
-
-        .img-card {
-            width: 200px;
-            height: 200px;
-            border-radius: 6px;
-            overflow: hidden;
-            box-shadow: 0 1px 4px rgba(0,0,0,.15);
-            background: #ddd;
         }
 
         .img-card img {
