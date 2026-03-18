@@ -51,12 +51,7 @@ class ImageService
                 continue;
             }
 
-            $size = @getimagesize($absoluteUrl);
-            if (!$size) {
-                continue;
-            }
-
-            [$width, $height] = $size;
+            [$width, $height] = $this->getRemoteImageSize($absoluteUrl);
             if ($width >= $minWidth && $height >= $minHeight) {
                 $results[] = $absoluteUrl;
             }
@@ -76,6 +71,10 @@ class ImageService
             $imageData = (string) $this->httpClient->get($imageUrl)->getBody();
         } catch (GuzzleException $e) {
             throw new \RuntimeException('Failed to download image: ' . $e->getMessage());
+        }
+
+        if ($this->isSvg($imageUrl)) {
+            $imageData = $this->rasterizeSvg($imageData);
         }
 
         $source = @imagecreatefromstring($imageData);
@@ -148,6 +147,77 @@ class ImageService
         } else {
             imagestring($image, 3, 5, 163, $text, $white);
         }
+    }
+
+    private function isSvg(string $url): bool
+    {
+        return (bool) preg_match('/\.svg(\?.*)?$/i', $url);
+    }
+
+    /**
+     * Convert SVG data to PNG via ImageMagick and return the PNG binary string.
+     */
+    private function rasterizeSvg(string $svgData): string
+    {
+        $tmpSvg = tempnam(sys_get_temp_dir(), 'svg_') . '.svg';
+        $tmpPng = tempnam(sys_get_temp_dir(), 'svg_') . '.png';
+        file_put_contents($tmpSvg, $svgData);
+
+        exec('convert -background white ' . escapeshellarg($tmpSvg) . ' ' . escapeshellarg($tmpPng) . ' 2>&1', $out, $code);
+        @unlink($tmpSvg);
+
+        if ($code !== 0 || !file_exists($tmpPng)) {
+            throw new \RuntimeException('SVG rasterization failed: ' . implode("\n", $out));
+        }
+
+        $data = file_get_contents($tmpPng);
+        @unlink($tmpPng);
+
+        return $data;
+    }
+
+    /**
+     * @return int[] [width, height], both 0 on failure
+     */
+    private function getRemoteImageSize(string $url): array
+    {
+        if ($this->isSvg($url)) {
+            try {
+                $data = (string) $this->httpClient->get($url)->getBody();
+            } catch (\Throwable) {
+                return [0, 0];
+            }
+            return $this->parseSvgDimensions($data);
+        }
+
+        $size = @getimagesize($url);
+        return $size ? [$size[0], $size[1]] : [0, 0];
+    }
+
+    /**
+     * Extract width/height from SVG XML (attributes or viewBox).
+     *
+     * @return int[] [width, height]
+     */
+    private function parseSvgDimensions(string $svgData): array
+    {
+        $xml = @simplexml_load_string($svgData);
+        if (!$xml) {
+            return [0, 0];
+        }
+
+        $w = (int) ($xml->attributes()['width'] ?? 0);
+        $h = (int) ($xml->attributes()['height'] ?? 0);
+
+        if (!$w || !$h) {
+            $viewBox = (string) ($xml->attributes()['viewBox'] ?? '');
+            if (preg_match('/[\d.]+[\s,]+[\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)/', $viewBox, $m)) {
+                $w = (int) $m[1];
+                $h = (int) $m[2];
+            }
+        }
+
+        return [$w, $h];
     }
 
     private function toAbsoluteUrl(string $src, string $pageUrl): ?string
