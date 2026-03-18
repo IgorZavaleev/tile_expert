@@ -16,6 +16,7 @@
         }
 
         h1 { margin: 0 0 20px; font-size: 1.4rem; }
+        h1 + p { margin: -12px 0 20px; font-size: .85rem; color: #666; }
 
         form {
             background: #fff;
@@ -79,6 +80,7 @@
 <body>
 
 <h1>Загрузка изображений со страницы</h1>
+<p>Тестовое задание для TILE.EXPERT &mdash; Выполнил igor.zavaleev@gmail.com</p>
 
 <form id="scrapeForm">
     <label class="full">
